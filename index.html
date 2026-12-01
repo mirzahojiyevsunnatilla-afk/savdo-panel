@@ -50,6 +50,9 @@
   .empty { color: var(--hint); font-size: 14px; padding: 4px 0; }
   .foot { text-align: center; font-size: 12px; color: var(--hint); margin-top: 14px; }
   .err { padding: 40px 16px; text-align: center; color: var(--hint); }
+  .tv { height: 420px; border-radius: 10px; overflow: hidden; margin-top: 4px; }
+  .live { display:inline-block; width:8px; height:8px; border-radius:50%; background: var(--up); margin-right:6px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%{opacity:1} 50%{opacity:.25} 100%{opacity:1} }
   .rsi { height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--up) 0 30%, var(--bg2) 30% 70%, var(--dn) 70% 100%); position: relative; margin-top: 10px; }
   .rsi i { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: var(--text); transform: translateX(-2px); }
 </style>
@@ -129,20 +132,22 @@
     const up = D.tr !== 'pasayish';
     let h = '';
     // --- holat
-    h += `<div class="card"><div class="row"><div><div class="sym">XAUUSD · M5</div><div class="price">${D.p ? f2(D.p) : '—'}</div></div>
-          <div style="text-align:right"><div class="sym">yangilangan</div><b>${tl(D.t, tz)}</b></div></div>
+    h += `<div class="card"><div class="row"><div><div class="sym">XAUUSD · M5</div><div class="price" id="livePrice">${D.p ? f2(D.p) : '—'}</div></div>
+          <div style="text-align:right"><div class="sym" id="liveLbl">bot ma'lumoti</div><b id="liveTime">${tl(D.t, tz)}</b></div></div>
           <div class="chips"><span class="chip ${up ? 'up' : 'dn'}">${up ? '📈' : '📉'} Trend: ${esc(D.tr || '—')}</span>
           <span class="chip">EMA200 ${D.ema ? f2(D.ema) : '—'}</span>
           <span class="chip ${D.r >= 70 ? 'dn' : D.r <= 30 ? 'up' : ''}">RSI ${D.r != null ? D.r.toFixed(0) : '—'}</span></div>
           ${D.r != null ? `<div class="rsi"><i style="left:${Math.max(0, Math.min(100, D.r))}%"></i></div>` : ''}
           <div style="margin-top:12px">${chart(D)}</div></div>`;
+    // --- jonli grafik (TradingView)
+    h += `<div class="card"><h2><span class="live"></span>Jonli grafik · XAUUSD M5</h2><div class="tv" id="tv"></div></div>`;
     // --- darajalar
     if (D.lv) {
       const ds = D.lv.fs - D.p, db = D.lv.fb - D.p;
       h += `<div class="card"><h2>📏 Lineyka darajalari</h2>
             <div class="sym" style="margin-bottom:8px">Trend ${f2(D.lv.s)} → ${f2(D.lv.e)} · ${Math.abs(D.lv.e - D.lv.s).toFixed(1)} $ ÷ 2.6 = ${D.lv.x.toFixed(1)}</div>
-            <div class="lv"><div class="lvbox"><small>🔴 Full sell</small><b>${f2(D.lv.fs)}</b><small>${sg(ds)} $ narxdan</small></div>
-            <div class="lvbox"><small>🟢 Full buy</small><b>${f2(D.lv.fb)}</b><small>${sg(db)} $ narxdan</small></div></div></div>`;
+            <div class="lv"><div class="lvbox"><small>🔴 Full sell</small><b>${f2(D.lv.fs)}</b><small><span class="dist" data-l="${D.lv.fs}">${sg(ds)}</span> $ narxdan</small></div>
+            <div class="lvbox"><small>🟢 Full buy</small><b>${f2(D.lv.fb)}</b><small><span class="dist" data-l="${D.lv.fb}">${sg(db)}</span> $ narxdan</small></div></div></div>`;
     }
     // --- ochiq savdolar
     h += `<div class="card"><h2>👀 Ochiq savdolar</h2><div class="list">`;
@@ -195,8 +200,46 @@
             <div class="stat"><b>${D.risk || 1}%</b><span>xavf / savdo</span></div></div>
             <div class="list">${[10, 20, 30].map(st => `<div><div class="l1">Stop ${st} $</div><div class="res ${lot(st) >= 0.01 ? 'up' : 'na'}">${lot(st) >= 0.01 ? lot(st).toFixed(2) + ' lot' : 'balans kam'}</div></div>`).join('')}</div></div>`;
     }
-    h += `<div class="foot">Bot faqat kuzatadi va maslahat beradi — savdo qarori sizniki.<br>Yangi ma'lumot uchun botda «📱 Panel» ni qayta bosing.</div>`;
+    h += `<div class="foot">Bot faqat kuzatadi va maslahat beradi — savdo qarori sizniki.<br>Grafik — TradingView (OANDA), jonli narx — xaus.com; signallar va darajalar — botdan (har daqiqada yangilanadi).</div>`;
     app.innerHTML = h;
+    mountTV();
+    startLive(D);
+  }
+
+  function mountTV() {
+    const box = document.getElementById('tv');
+    if (!box) return;
+    const dark = tg && tg.colorScheme === 'dark';
+    box.innerHTML = '<div class="tradingview-widget-container" style="height:100%;width:100%"><div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div></div>';
+    const sc = document.createElement('script');
+    sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+    sc.async = true;
+    sc.textContent = JSON.stringify({
+      autosize: true, symbol: 'OANDA:XAUUSD', interval: '5', timezone: 'Asia/Tashkent',
+      theme: dark ? 'dark' : 'light', style: '1', locale: 'ru', hide_side_toolbar: true,
+      hide_top_toolbar: false, allow_symbol_change: false, save_image: false,
+      studies: ['STD;RSI'], support_host: 'https://www.tradingview.com'
+    });
+    box.firstChild.appendChild(sc);
+  }
+
+  // narxni har 30 soniyada yangilash (xaus.com, ≤60 s kechikish) va darajalargacha masofani qayta hisoblash
+  function startLive(D) {
+    const tz = D.tz || 5;
+    async function tick() {
+      try {
+        const r = await fetch('https://xaus.com/api/v1/spot?compact=1', {cache: 'no-store'});
+        const j = await r.json();
+        const p = Number(j.spot_usd_oz);
+        if (!p) return;
+        document.getElementById('livePrice').textContent = f2(p);
+        document.getElementById('liveLbl').innerHTML = '<span class="live"></span>jonli narx';
+        document.getElementById('liveTime').textContent = tl(Math.floor(Date.now() / 1000), tz);
+        document.querySelectorAll('.dist').forEach(el => { el.textContent = sg(Number(el.dataset.l) - p); });
+      } catch (e) { /* tarmoq xatosi: bot ma'lumoti qoladi */ }
+    }
+    tick();
+    setInterval(tick, 30000);
   }
 
   window.addEventListener('hashchange', () => location.reload());
