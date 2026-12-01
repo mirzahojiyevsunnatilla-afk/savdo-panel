@@ -83,7 +83,10 @@
 
   function chart(D) {
     if (!D.c || !D.c.length) return '';
-    const base = D.cb, c = D.c.map(r => r.map(v => base + v / 10));
+    const base = D.cb;
+    // yangi format: faqat yopilish narxlari (raqamlar); eski format: [high, low, close] (x10)
+    const c = typeof D.c[0] === 'number' ? D.c.map(v => [base + v, base + v, base + v]) : D.c.map(r => r.map(v => base + v / 10));
+    const lineOnly = typeof D.c[0] === 'number';
     const W = 340, H = 170, padR = 52, n = c.length;
     let lo = Math.min(...c.map(r => r[1])), hi = Math.max(...c.map(r => r[0]));
     const lines = [];
@@ -94,17 +97,21 @@
     vis.forEach(l => { lo = Math.min(lo, l[0]); hi = Math.max(hi, l[0]); });
     lo -= 1; hi += 1;
     const X = i => (i + 0.5) * (W - padR) / n, Y = v => H - 8 - (v - lo) / (hi - lo) * (H - 16);
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Oxirgi 8 soat narx grafigi">`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Oxirgi soatlar narx grafigi">`;
     for (let k = 0; k <= 3; k++) {
       const v = lo + (hi - lo) * k / 3;
       s += `<line x1="0" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--bg2)" stroke-width="1"/>`;
     }
     const bw = Math.max(1.2, (W - padR) / n * 0.55);
-    c.forEach((r, i) => {
+    if (lineOnly) {
+      const pts = c.map((r, i) => X(i) + ',' + Y(r[2])).join(' ');
+      s += `<polygon fill="var(--link)" opacity=".10" points="${X(0)},${H - 8} ${pts} ${X(n - 1)},${H - 8}"/>`;
+      s += `<polyline fill="none" stroke="var(--link)" stroke-width="2" stroke-linejoin="round" points="${pts}"/>`;
+    } else c.forEach((r, i) => {
       const prev = i ? c[i - 1][2] : r[2], col = r[2] >= prev ? 'var(--up)' : 'var(--dn)';
       s += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(r[0])}" y2="${Y(r[1])}" stroke="${col}" stroke-width="${bw}" stroke-linecap="round" opacity=".85"/>`;
     });
-    s += `<polyline fill="none" stroke="var(--text)" stroke-width="1.2" opacity=".55" points="${c.map((r, i) => X(i) + ',' + Y(r[2])).join(' ')}"/>`;
+    if (!lineOnly) s += `<polyline fill="none" stroke="var(--text)" stroke-width="1.2" opacity=".55" points="${c.map((r, i) => X(i) + ',' + Y(r[2])).join(' ')}"/>`;
     vis.forEach(([v, col, name]) => {
       s += `<line x1="0" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.4" stroke-dasharray="4 3"/>`;
       s += `<text x="${W - padR + 4}" y="${Y(v) + 4}" font-size="10" font-weight="600" fill="${col}">${esc(name)}</text>`;
