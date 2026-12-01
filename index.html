@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Savdo sherigi — panel</title>
+<script>window.__RAW_HASH = location.hash;</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -192,7 +193,16 @@
   }
 
   window.addEventListener('hashchange', () => location.reload());
-  const hash = location.hash.slice(1);
+  // Telegram manzilga o'z parametrlarini qo'shadi (#...&tgWebAppData=...): faqat bizning qismni olamiz
+  function pick(h) {
+    const parts = (h || '').replace(/^#/, '').split(/[&#?]/);
+    for (const p of parts) {
+      if (p.startsWith('d=')) return p.slice(2);
+      if (p && p.indexOf('=') < 0 && /^[A-Za-z0-9_-]{40,}$/.test(p)) return p;
+    }
+    return '';
+  }
+  const hash = pick(window.__RAW_HASH) || pick(location.hash);
   if (!hash) { app.innerHTML = '<div class="err">Panelni botdagi «📱 Panel» tugmasi orqali oching.</div>'; return; }
   if (!('DecompressionStream' in window)) { app.innerHTML = '<div class="err">Telegram ilovasini yangilang: bu versiya panelni ocha olmaydi.</div>'; return; }
   decode(hash).then(render).catch(e => { app.innerHTML = '<div class="err">Ma\'lumotni o\'qib bo\'lmadi. Botda «📱 Panel» ni qayta bosing.</div>'; console.error(e); });
