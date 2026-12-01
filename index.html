@@ -200,7 +200,7 @@
             <div class="stat"><b>${D.risk || 1}%</b><span>xavf / savdo</span></div></div>
             <div class="list">${[10, 20, 30].map(st => `<div><div class="l1">Stop ${st} $</div><div class="res ${lot(st) >= 0.01 ? 'up' : 'na'}">${lot(st) >= 0.01 ? lot(st).toFixed(2) + ' lot' : 'balans kam'}</div></div>`).join('')}</div></div>`;
     }
-    h += `<div class="foot">Bot faqat kuzatadi va maslahat beradi — savdo qarori sizniki.<br>Grafik — TradingView (OANDA), jonli narx — xaus.com; signallar va darajalar — botdan (har daqiqada yangilanadi).</div>`;
+    h += `<div class="foot">Bot faqat kuzatadi va maslahat beradi — savdo qarori sizniki.<br>Jonli grafik — TradingView (OANDA, MT5 dan biroz farq qilishi mumkin). Narx, darajalar va signallar — MT5 dan, bot har daqiqada yangilaydi.</div>`;
     app.innerHTML = h;
     mountTV();
     startLive(D);
@@ -215,7 +215,7 @@
     sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
     sc.async = true;
     sc.textContent = JSON.stringify({
-      autosize: true, symbol: 'OANDA:XAUUSD', interval: '5', timezone: 'Asia/Tashkent',
+      autosize: true, symbol: 'OANDA:XAUUSD', interval: '5', timezone: 'Asia/Karachi',
       theme: dark ? 'dark' : 'light', style: '1', locale: 'ru', hide_side_toolbar: true,
       hide_top_toolbar: false, allow_symbol_change: false, save_image: false,
       studies: ['STD;RSI'], support_host: 'https://www.tradingview.com'
@@ -223,23 +223,11 @@
     box.firstChild.appendChild(sc);
   }
 
-  // narxni har 30 soniyada yangilash (xaus.com, ≤60 s kechikish) va darajalargacha masofani qayta hisoblash
+  // Narx va masofalar — MT5 dan (bot menyu tugmasini har daqiqada yangilaydi); jonli harakat — TradingView grafigida
   function startLive(D) {
-    const tz = D.tz || 5;
-    async function tick() {
-      try {
-        const r = await fetch('https://xaus.com/api/v1/spot?compact=1', {cache: 'no-store'});
-        const j = await r.json();
-        const p = Number(j.spot_usd_oz);
-        if (!p) return;
-        document.getElementById('livePrice').textContent = f2(p);
-        document.getElementById('liveLbl').innerHTML = '<span class="live"></span>jonli narx';
-        document.getElementById('liveTime').textContent = tl(Math.floor(Date.now() / 1000), tz);
-        document.querySelectorAll('.dist').forEach(el => { el.textContent = sg(Number(el.dataset.l) - p); });
-      } catch (e) { /* tarmoq xatosi: bot ma'lumoti qoladi */ }
-    }
-    tick();
-    setInterval(tick, 30000);
+    const age = Math.max(0, Math.floor(Date.now() / 1000 - D.t));
+    const lbl = document.getElementById('liveLbl');
+    if (lbl) lbl.textContent = age < 120 ? 'MT5 narxi · hozirgina' : `MT5 narxi · ${Math.round(age / 60)} daq oldin`;
   }
 
   window.addEventListener('hashchange', () => location.reload());
