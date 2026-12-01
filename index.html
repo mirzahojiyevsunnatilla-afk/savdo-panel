@@ -205,7 +205,14 @@
   const hash = pick(window.__RAW_HASH) || pick(location.hash);
   if (!hash) { app.innerHTML = '<div class="err">Panelni botdagi «📱 Panel» tugmasi orqali oching.</div>'; return; }
   if (!('DecompressionStream' in window)) { app.innerHTML = '<div class="err">Telegram ilovasini yangilang: bu versiya panelni ocha olmaydi.</div>'; return; }
-  decode(hash).then(render).catch(e => { app.innerHTML = '<div class="err">Ma\'lumotni o\'qib bo\'lmadi. Botda «📱 Panel» ni qayta bosing.</div>'; console.error(e); });
+  decode(hash).then(render).catch(e => {
+    const raw = window.__RAW_HASH || '';
+    app.innerHTML = '<div class="err">Ma\'lumotni o\'qib bo\'lmadi. Botda «📱 Panel» ni qayta bosing.' +
+      '<div style="margin-top:18px;font-size:11px;text-align:left;word-break:break-all;opacity:.8">v3 · xato: ' + esc(e && e.message || e) +
+      '<br>hash: ' + raw.length + ' / ' + location.hash.length + ' / tanlangan ' + hash.length +
+      '<br>bosh: ' + esc(raw.slice(0, 40)) + '<br>oxir: ' + esc(raw.slice(-60)) + '</div></div>';
+    console.error(e);
+  });
 })();
 </script>
 </body>
