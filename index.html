@@ -172,7 +172,7 @@
       S.forEach(s => {
         const cls = s.r === 'TP' ? 'up' : s.r === 'SL' ? 'dn' : 'na';
         const dec = s.d === 'kirdi' ? '✅ kirdingiz' : s.d === 'kirmadi' ? '❌ kirmadingiz' : '— javobsiz';
-        h += `<div><div><div class="l1">${s.s === 'buy' ? '🟢 BUY' : '🔴 SELL'} @ ${f2(s.e)} <span class="chip ${s.k === 'div' ? 'pur' : ''}">${s.k === 'div' ? 'divergensiya' : 'lineyka'}</span></div>
+        h += `<div><div><div class="l1">${s.s === 'buy' ? '🟢 BUY' : '🔴 SELL'} @ ${f2(s.e)} <span class="chip ${s.k === 'div' ? 'pur' : s.k === 'tl' ? 'up' : ''}">${s.k === 'div' ? '📈 divergensiya' : s.k === 'tl' ? '⚡️ scalp-linya' : '📐 lineyka'}</span></div>
               <div class="l2">${tl(s.t, tz)} · SL ${f2(s.sl)} · TP ${f2(s.tp)} · ${dec}</div></div>
               <div class="res ${cls}">${s.r === 'TP' || s.r === 'SL' ? s.r + '<br>' + sg(s.m) + ' $' : '⏳'}</div></div>`;
       });
