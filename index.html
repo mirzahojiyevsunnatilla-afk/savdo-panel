@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Savdo sherigi — panel</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f3f5);
+    --text: var(--tg-theme-text-color, #1f2328);
+    --hint: var(--tg-theme-hint-color, #6e7781);
+    --link: var(--tg-theme-link-color, #2962ff);
+    --up: #089981;
+    --dn: #f23645;
+    --pur: #8250df;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg2); color: var(--text);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { padding: 12px 12px 28px; max-width: 560px; margin: 0 auto; }
+  .card { background: var(--bg); border-radius: var(--radius); padding: 14px 14px 12px; margin-bottom: 10px; }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--hint); margin: 0 0 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .price { font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
+  .sym { font-size: 13px; color: var(--hint); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--bg2); color: var(--text); white-space: nowrap; }
+  .chip.up { background: rgba(8,153,129,.14); color: var(--up); }
+  .chip.dn { background: rgba(242,54,69,.14); color: var(--dn); }
+  .chip.pur { background: rgba(130,80,223,.14); color: var(--pur); }
+  svg { display: block; width: 100%; height: auto; }
+  .lv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lvbox { border-radius: 10px; padding: 10px; background: var(--bg2); }
+  .lvbox b { display: block; font-size: 18px; }
+  .lvbox small { color: var(--hint); }
+  .list > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--bg2); }
+  .list > div:first-child { border-top: 0; }
+  .l1 { font-weight: 600; }
+  .l2 { font-size: 12px; color: var(--hint); }
+  .res { font-weight: 700; text-align: right; min-width: 64px; }
+  .res.up { color: var(--up); } .res.dn { color: var(--dn); } .res.na { color: var(--hint); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+  .stat { background: var(--bg2); border-radius: 10px; padding: 8px; text-align: center; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { font-size: 11px; color: var(--hint); }
+  .empty { color: var(--hint); font-size: 14px; padding: 4px 0; }
+  .foot { text-align: center; font-size: 12px; color: var(--hint); margin-top: 14px; }
+  .err { padding: 40px 16px; text-align: center; color: var(--hint); }
+  .rsi { height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--up) 0 30%, var(--bg2) 30% 70%, var(--dn) 70% 100%); position: relative; margin-top: 10px; }
+  .rsi i { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: var(--text); transform: translateX(-2px); }
+</style>
+</head>
+<body>
+<main id="app"><div class="err">Yuklanmoqda…</div></main>
+<script>
+(function () {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  const app = document.getElementById('app');
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const f2 = x => Number(x).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const sg = x => (x > 0 ? '+' : '') + Number(x).toFixed(1);
+
+  async function decode(h) {
+    const b64 = h.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((h.length + 3) % 4);
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const ds = new DecompressionStream('deflate');
+    const txt = await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
+    return JSON.parse(txt);
+  }
+
+  function tl(ts, tz) {
+    const d = new Date((ts + tz * 3600) * 1000);
+    const p = n => String(n).padStart(2, '0');
+    const mon = ['yan','fev','mar','apr','may','iyun','iyul','avg','sen','okt','noy','dek'][d.getUTCMonth()];
+    return `${d.getUTCDate()}-${mon} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  }
+  function hm(ts, tz) { const s = tl(ts, tz); return s.split(' ')[1]; }
+
+  function chart(D) {
+    if (!D.c || !D.c.length) return '';
+    const base = D.cb, c = D.c.map(r => r.map(v => base + v / 10));
+    const W = 340, H = 170, padR = 52, n = c.length;
+    let lo = Math.min(...c.map(r => r[1])), hi = Math.max(...c.map(r => r[0]));
+    const lines = [];
+    if (D.lv) { lines.push([D.lv.fs, 'var(--dn)', 'Full sell']); lines.push([D.lv.fb, 'var(--up)', 'Full buy']); }
+    (D.pos || []).forEach(p => { lines.push([p.o, 'var(--text)', p.s.toUpperCase()]); if (p.sl) lines.push([p.sl, 'var(--dn)', 'SL']); });
+    // faqat grafikka yaqin darajalarni ko'rsatish (±25 $)
+    const vis = lines.filter(l => l[0] > lo - 25 && l[0] < hi + 25);
+    vis.forEach(l => { lo = Math.min(lo, l[0]); hi = Math.max(hi, l[0]); });
+    lo -= 1; hi += 1;
+    const X = i => (i + 0.5) * (W - padR) / n, Y = v => H - 8 - (v - lo) / (hi - lo) * (H - 16);
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Oxirgi 8 soat narx grafigi">`;
+    for (let k = 0; k <= 3; k++) {
+      const v = lo + (hi - lo) * k / 3;
+      s += `<line x1="0" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--bg2)" stroke-width="1"/>`;
+    }
+    const bw = Math.max(1.2, (W - padR) / n * 0.55);
+    c.forEach((r, i) => {
+      const prev = i ? c[i - 1][2] : r[2], col = r[2] >= prev ? 'var(--up)' : 'var(--dn)';
+      s += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(r[0])}" y2="${Y(r[1])}" stroke="${col}" stroke-width="${bw}" stroke-linecap="round" opacity=".85"/>`;
+    });
+    s += `<polyline fill="none" stroke="var(--text)" stroke-width="1.2" opacity=".55" points="${c.map((r, i) => X(i) + ',' + Y(r[2])).join(' ')}"/>`;
+    vis.forEach(([v, col, name]) => {
+      s += `<line x1="0" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.4" stroke-dasharray="4 3"/>`;
+      s += `<text x="${W - padR + 4}" y="${Y(v) + 4}" font-size="10" font-weight="600" fill="${col}">${esc(name)}</text>`;
+    });
+    const last = c[n - 1][2];
+    s += `<circle cx="${X(n - 1)}" cy="${Y(last)}" r="3.5" fill="var(--link)"/>`;
+    s += `<text x="${W - padR + 4}" y="${Y(last) - 6}" font-size="10" fill="var(--link)" font-weight="700">${last.toFixed(1)}</text>`;
+    s += `<text x="0" y="${H - 1}" font-size="10" fill="var(--hint)">${hm(D.c0, D.tz)}</text>`;
+    s += `<text x="${W - padR}" y="${H - 1}" font-size="10" fill="var(--hint)" text-anchor="end">${hm(D.c0 + (n - 1) * 300, D.tz)}</text>`;
+    return s + '</svg>';
+  }
+
+  function render(D) {
+    const tz = D.tz || 5;
+    const up = D.tr !== 'pasayish';
+    let h = '';
+    // --- holat
+    h += `<div class="card"><div class="row"><div><div class="sym">XAUUSD · M5</div><div class="price">${D.p ? f2(D.p) : '—'}</div></div>
+          <div style="text-align:right"><div class="sym">yangilangan</div><b>${tl(D.t, tz)}</b></div></div>
+          <div class="chips"><span class="chip ${up ? 'up' : 'dn'}">${up ? '📈' : '📉'} Trend: ${esc(D.tr || '—')}</span>
+          <span class="chip">EMA200 ${D.ema ? f2(D.ema) : '—'}</span>
+          <span class="chip ${D.r >= 70 ? 'dn' : D.r <= 30 ? 'up' : ''}">RSI ${D.r != null ? D.r.toFixed(0) : '—'}</span></div>
+          ${D.r != null ? `<div class="rsi"><i style="left:${Math.max(0, Math.min(100, D.r))}%"></i></div>` : ''}
+          <div style="margin-top:12px">${chart(D)}</div></div>`;
+    // --- darajalar
+    if (D.lv) {
+      const ds = D.lv.fs - D.p, db = D.lv.fb - D.p;
+      h += `<div class="card"><h2>📏 Lineyka darajalari</h2>
+            <div class="sym" style="margin-bottom:8px">Trend ${f2(D.lv.s)} → ${f2(D.lv.e)} · ${Math.abs(D.lv.e - D.lv.s).toFixed(1)} $ ÷ 2.6 = ${D.lv.x.toFixed(1)}</div>
+            <div class="lv"><div class="lvbox"><small>🔴 Full sell</small><b>${f2(D.lv.fs)}</b><small>${sg(ds)} $ narxdan</small></div>
+            <div class="lvbox"><small>🟢 Full buy</small><b>${f2(D.lv.fb)}</b><small>${sg(db)} $ narxdan</small></div></div></div>`;
+    }
+    // --- ochiq savdolar
+    h += `<div class="card"><h2>👀 Ochiq savdolar</h2><div class="list">`;
+    if (D.pos && D.pos.length) {
+      D.pos.forEach(p => {
+        const mv = (D.p - p.o) * (p.s === 'buy' ? 1 : -1);
+        h += `<div><div><div class="l1">${p.s === 'buy' ? '🟢 BUY' : '🔴 SELL'} ${p.v} lot @ ${f2(p.o)}</div>
+              <div class="l2">${p.sl ? 'SL ' + f2(p.sl) : '⚠️ SL qo\'yilmagan'}</div></div>
+              <div class="res ${mv >= 0 ? 'up' : 'dn'}">${sg(mv)} $</div></div>`;
+      });
+    } else h += `<div class="empty">Hozir ochiq savdo yo'q.</div>`;
+    h += `</div></div>`;
+    // --- signallar
+    const S = D.sig || [];
+    const done = S.filter(s => s.r === 'TP' || s.r === 'SL'), wins = done.filter(s => s.r === 'TP').length;
+    const tot = done.reduce((a, s) => a + s.m, 0);
+    h += `<div class="card"><h2>🚨 Oxirgi signallar</h2>`;
+    if (S.length) {
+      h += `<div class="stats"><div class="stat"><b>${S.length}</b><span>signal</span></div>
+            <div class="stat"><b>${done.length ? Math.round(100 * wins / done.length) + '%' : '—'}</b><span>TP ulushi</span></div>
+            <div class="stat"><b style="color:${tot >= 0 ? 'var(--up)' : 'var(--dn)'}">${sg(tot)} $</b><span>rejaga ko'ra</span></div></div><div class="list">`;
+      S.forEach(s => {
+        const cls = s.r === 'TP' ? 'up' : s.r === 'SL' ? 'dn' : 'na';
+        const dec = s.d === 'kirdi' ? '✅ kirdingiz' : s.d === 'kirmadi' ? '❌ kirmadingiz' : '— javobsiz';
+        h += `<div><div><div class="l1">${s.s === 'buy' ? '🟢 BUY' : '🔴 SELL'} @ ${f2(s.e)} <span class="chip ${s.k === 'div' ? 'pur' : ''}">${s.k === 'div' ? 'divergensiya' : 'lineyka'}</span></div>
+              <div class="l2">${tl(s.t, tz)} · SL ${f2(s.sl)} · TP ${f2(s.tp)} · ${dec}</div></div>
+              <div class="res ${cls}">${s.r === 'TP' || s.r === 'SL' ? s.r + '<br>' + sg(s.m) + ' $' : '⏳'}</div></div>`;
+      });
+      h += `</div>`;
+    } else h += `<div class="empty">Hali signal bo'lmagan.</div>`;
+    h += `</div>`;
+    // --- yangiliklar
+    h += `<div class="card"><h2>📰 Muhim yangiliklar</h2><div class="list">`;
+    const now = Date.now() / 1000;
+    if (D.news && D.news.length) {
+      D.news.forEach(e => {
+        const dt = e.t - now, left = dt > 0 ? (dt > 86400 ? Math.floor(dt / 86400) + ' kun' : dt > 3600 ? Math.floor(dt / 3600) + ' soat' : Math.max(1, Math.floor(dt / 60)) + ' daq') : 'hozir';
+        h += `<div><div><div class="l1">${e.m ? '🔴' : '🟠'} ${esc(e.n)}</div><div class="l2">${tl(e.t, tz)} (Toshkent)</div></div>
+              <div class="res na">${left}</div></div>`;
+      });
+    } else h += `<div class="empty">Yaqin kunlarda kuchli AQSh yangiligi yo'q.</div>`;
+    h += `</div></div>`;
+    // --- hisob
+    if (D.bal != null) {
+      const risk = D.bal * (D.risk || 1) / 100;
+      const lot = st => Math.floor(risk / (st * 100) / 0.01 + 1e-9) * 0.01;
+      h += `<div class="card"><h2>💰 Hisob</h2><div class="stats">
+            <div class="stat"><b>${f2(D.bal)}</b><span>balans, ${esc(D.cur || '')}</span></div>
+            <div class="stat"><b>${f2(D.eq)}</b><span>equity</span></div>
+            <div class="stat"><b>${D.risk || 1}%</b><span>xavf / savdo</span></div></div>
+            <div class="list">${[10, 20, 30].map(st => `<div><div class="l1">Stop ${st} $</div><div class="res ${lot(st) >= 0.01 ? 'up' : 'na'}">${lot(st) >= 0.01 ? lot(st).toFixed(2) + ' lot' : 'balans kam'}</div></div>`).join('')}</div></div>`;
+    }
+    h += `<div class="foot">Bot faqat kuzatadi va maslahat beradi — savdo qarori sizniki.<br>Yangi ma'lumot uchun botda «📱 Panel» ni qayta bosing.</div>`;
+    app.innerHTML = h;
+  }
+
+  const hash = location.hash.slice(1);
+  if (!hash) { app.innerHTML = '<div class="err">Panelni botdagi «📱 Panel» tugmasi orqali oching.</div>'; return; }
+  if (!('DecompressionStream' in window)) { app.innerHTML = '<div class="err">Telegram ilovasini yangilang: bu versiya panelni ocha olmaydi.</div>'; return; }
+  decode(hash).then(render).catch(e => { app.innerHTML = '<div class="err">Ma\'lumotni o\'qib bo\'lmadi. Botda «📱 Panel» ni qayta bosing.</div>'; console.error(e); });
+})();
+</script>
+</body>
+</html>
