@@ -191,6 +191,7 @@
     app.innerHTML = h;
   }
 
+  window.addEventListener('hashchange', () => location.reload());
   const hash = location.hash.slice(1);
   if (!hash) { app.innerHTML = '<div class="err">Panelni botdagi «📱 Panel» tugmasi orqali oching.</div>'; return; }
   if (!('DecompressionStream' in window)) { app.innerHTML = '<div class="err">Telegram ilovasini yangilang: bu versiya panelni ocha olmaydi.</div>'; return; }
